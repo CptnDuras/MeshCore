@@ -146,6 +146,15 @@ Saved with the other settings; they take effect at once.
   use, replacing its stale cached one. A scoped packet stays in its scope; an unscoped one floods unscoped, so a network that blocks
   unscoped floods drops it. Needs `hop.retries` above 0. Default off: in simulation it cost 1 to 2 points of delivery on a mesh of many
   repeaters, because the extra floods collide with other traffic; it helped only on a thin chain of repeaters.
+- `get fwd.cr` / `set fwd.cr <on|off>`: forward each packet at the LoRa coding rate (4/5 to 4/8) it arrived at, instead of at this
+  repeater's own `cr`. Every node already *receives* any coding rate, because the rate travels in each packet's header, so this never stops
+  a repeater hearing a packet; it only keeps a rate someone chose at the origin from being reset to the repeater's own at the first hop.
+  Hop retries (`hop.retries`) of such a packet use the same rate. Packets this repeater originates (adverts, replies) always use its own
+  `cr`. A packet whose rate the radio cannot report is forwarded at the repeater's own rate, as before. Only SX1262 and SX1276 radios
+  support it (Heltec V3, V4, T114, T-Beam, XIAO, SenseCAP, RP2040-LoRa); on any other radio the setting is ignored. A higher rate costs airtime
+  (4/8 takes about 1.6 times as long as 4/5), so it is for testing and for traffic you choose to send that way. A stock repeater in the middle
+  of a path forwards at its own rate, so the rate survives only across repeaters that run this firmware with `fwd.cr on`. Default off, and
+  with it off the radio is never asked to change its rate.
 - `get hop.rescue` / `set hop.rescue <on|off>`: also act on a unicast packet this repeater only *overheard*, that is addressed to another
   repeater as the next hop. If that repeater is not heard passing it on within about twice its normal time (plus a random stagger, so
   usually only one of several listeners acts), flood it from here, the same way as `hop.fallback`. This covers the first hop: a client

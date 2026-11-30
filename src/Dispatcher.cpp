@@ -67,6 +67,7 @@ void Dispatcher::loop() {
   if (millisHasNowPassed(next_floor_calib_time)) {
     _radio->triggerNoiseFloorCalibrate(getInterferenceThreshold());
     _radio->setCADEnabled(getCADEnabled());
+    _radio->trackRxCodingRate(_fwd_rx_cr);
     next_floor_calib_time = futureMillis(NOISE_FLOOR_CALIB_INTERVAL);
   }
   _radio->loop();
@@ -204,6 +205,8 @@ void Dispatcher::checkRecv() {
       } else {
         if (tryParsePacket(pkt, raw, len)) {
           pkt->_snr = _radio->getLastSNR() * 4.0f;
+          pkt->rx_cr = _fwd_rx_cr ? _radio->getLastRxCodingRate() : 0;
+          pkt->tx_cr = 0;
           score = _radio->packetScore(_radio->getLastSNR(), len);
           air_time = _radio->getEstAirtimeFor(len);
           rx_air_time += air_time;
@@ -268,6 +271,8 @@ void Dispatcher::processRecvPacket(Packet* pkt) {
     uint8_t priority = (action >> 24) - 1;
     uint32_t _delay = action & 0xFFFFFF;
 
+    // a relay of a received packet: keep the coding rate it came with (0 when unknown, which means the radio's own)
+    if (_fwd_rx_cr) pkt->tx_cr = pkt->rx_cr;
     _mgr->queueOutbound(pkt, priority, futureMillis(_delay));
   }
 }
@@ -324,6 +329,7 @@ void Dispatcher::checkSend() {
     } else {
       memcpy(&raw[len], outbound->payload, outbound->payload_len); len += outbound->payload_len;
 
+      _radio->setTxCodingRate(outbound->tx_cr);   // before the estimate, which depends on it
       uint32_t max_airtime = _radio->getEstAirtimeFor(len)*3/2;
       outbound_start = _ms->getMillis();
       bool success = _radio->startSendRaw(raw, len);
@@ -360,6 +366,7 @@ Packet* Dispatcher::obtainNewPacket() {
   } else {
     pkt->payload_len = pkt->path_len = 0;
     pkt->_snr = 0;
+    pkt->rx_cr = pkt->tx_cr = 0;
   }
   return pkt;
 }

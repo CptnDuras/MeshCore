@@ -36,6 +36,7 @@ public:
     uint8_t  raw_len;
     uint8_t  priority;
     uint8_t  role;              // HopRole
+    uint8_t  cr;                // coding rate to send the retry at (0 = the radio's own)
     uint32_t due;               // when to give up waiting and send again (millis)
     uint8_t  raw[MAX_TRANS_UNIT];
   };
@@ -58,7 +59,7 @@ public:
 
   /** \returns the slot used, or -1 if there was no room (or the packet is already tracked) */
   int track(const uint8_t* hash, uint8_t next_path_count, const uint8_t* raw, uint8_t raw_len,
-            uint8_t priority, uint32_t due, uint8_t role = HOP_OWN) {
+            uint8_t priority, uint32_t due, uint8_t role = HOP_OWN, uint8_t cr = 0) {
     int free_slot = -1;
     for (int i = 0; i < CAPACITY; i++) {
       if (entries[i].used) {
@@ -76,6 +77,7 @@ public:
     e.raw_len = raw_len;
     e.priority = priority;
     e.role = role;
+    e.cr = cr;
     e.due = due;
     memcpy(e.raw, raw, raw_len);
     return free_slot;

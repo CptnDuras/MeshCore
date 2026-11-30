@@ -86,6 +86,7 @@ void CommonCLI::loadPrefs(FILESYSTEM* fs) {
       _prefs->flood_cancel = constrain(_prefs->flood_cancel, 0, FLOOD_CANCEL_AUTO);
       _prefs->hop_busy = constrain(_prefs->hop_busy, 0, 100);
       _prefs->advert_busy = constrain(_prefs->advert_busy, 0, 100);
+      _prefs->fwd_cr = constrain(_prefs->fwd_cr, 0, 1);
       mesh::routeSanitize(_prefs->route_cfg);
       file.close();
     }
@@ -1342,6 +1343,16 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
     } else {
       strcpy(reply, "Error, must be: on or off");
     }
+  } else if (memcmp(config, "fwd.cr ", 7) == 0) {
+    bool on;
+    if (mesh::routeParseOnOff(&config[7], &on)) {
+      _prefs->fwd_cr = on;
+      savePrefs();
+      _callbacks->onFeatureConfigChanged();
+      strcpy(reply, "OK");
+    } else {
+      strcpy(reply, "Error, must be: on or off");
+    }
   } else if (memcmp(config, "routecache ", 11) == 0 || memcmp(config, "ping ", 5) == 0) {
     bool is_cache = config[0] == 'r';
     bool on;
@@ -1530,6 +1541,8 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, char* command, char* rep
     strcpy(reply, _prefs->hop_rescue ? "> on" : "> off");
   } else if (strcmp(config, "hop.fallback") == 0) {
     strcpy(reply, _prefs->hop_fallback ? "> on" : "> off");
+  } else if (strcmp(config, "fwd.cr") == 0) {
+    strcpy(reply, _prefs->fwd_cr ? "> on" : "> off");
   } else if (memcmp(config, "routecache", 10) == 0) {
     strcpy(reply, _prefs->route_cache_en ? "> on" : "> off");
   } else if (strcmp(config, "ping") == 0) {

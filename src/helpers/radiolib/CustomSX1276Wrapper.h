@@ -16,10 +16,18 @@ public:
     ((CustomSX1276 *)_radio)->setSpreadingFactor(sf);
     ((CustomSX1276 *)_radio)->setBandwidth(bw);
     ((CustomSX1276 *)_radio)->setCodingRate(cr);
+    noteConfiguredCodingRate(cr);
     updatePreamble(sf);
   }
 
-  bool isReceivingPacket() override { 
+  uint8_t readRxCodingRate() override {
+    uint8_t raw = 0;
+    return ((CustomSX1276 *)_radio)->getLoRaRxHeaderInfo(&raw, NULL) == RADIOLIB_ERR_NONE ? codingRateFromHeader(raw) : 0;
+  }
+  bool applyCodingRate(uint8_t cr) override {
+    return ((CustomSX1276 *)_radio)->setCodingRate(cr) == RADIOLIB_ERR_NONE;
+  }
+  bool isReceivingPacket() override {
     return ((CustomSX1276 *)_radio)->isReceiving();
   }
   float getCurrentRSSI() override {

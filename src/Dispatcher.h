@@ -74,6 +74,21 @@ public:
 
   virtual void resetAGC() { }
 
+  /**
+   * \brief  Coding rate (the x of 4/x) of the packet last read by recvRaw(), 5 to 8, or 0 if the radio cannot say.
+   *         Only kept up to date while trackRxCodingRate(true).
+   */
+  virtual uint8_t getLastRxCodingRate() const { return 0; }
+
+  /** \brief  switch the reading of each received packet's coding rate on or off (off: no extra work in the receive path) */
+  virtual void trackRxCodingRate(bool on) { }
+
+  /**
+   * \brief  the coding rate to use for the next transmissions, 5 to 8. 0 means the radio's own setting. A receiver
+   *         takes the coding rate from each packet's header, so any rate is received by any node.
+   */
+  virtual void setTxCodingRate(uint8_t cr) { }
+
   virtual bool isInRecvMode() const = 0;
 
   /**
@@ -128,6 +143,7 @@ class Dispatcher {
   unsigned long radio_nonrx_start;
   unsigned long next_floor_calib_time, next_agc_reset_time;
   bool  prev_isrecv_mode;
+  bool  _fwd_rx_cr;   // forward a received packet at the coding rate it arrived at (off: at this radio's own rate, as before)
   uint32_t n_sent_flood, n_sent_direct;
   uint32_t n_recv_flood, n_recv_direct;
   unsigned long tx_budget_ms;
@@ -154,6 +170,7 @@ protected:
     _err_flags = 0;
     radio_nonrx_start = 0;
     prev_isrecv_mode = true;
+    _fwd_rx_cr = false;
     tx_budget_ms = 0;
     last_budget_update = 0;
     duty_cycle_window_ms = 3600000;
@@ -184,6 +201,14 @@ public:
   Packet* obtainNewPacket();
   void releasePacket(Packet* packet);
   void sendPacket(Packet* packet, uint8_t priority, uint32_t delay_millis=0);
+
+  /**
+   * \brief  forward each packet at the coding rate it was received at, not at this radio's own rate. Any node decodes any
+   *         coding rate (it is in the packet header), so this only keeps a rate someone chose at the origin intact across hops.
+   *         Packets this node originates are never affected. Off by default.
+   */
+  void setForwardRxCodingRate(bool on) { _fwd_rx_cr = on; }
+  bool getForwardRxCodingRate() const { return _fwd_rx_cr; }
 
   uint16_t getErrFlags() const { return _err_flags; }
   unsigned long getTotalAirTime() const { return total_air_time; }

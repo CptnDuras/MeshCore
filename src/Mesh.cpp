@@ -35,7 +35,9 @@ void Mesh::trackHopForward(const Packet* pkt, uint8_t priority, uint32_t delay_m
   // An overheard packet is not ours to resend, so give the repeater it was meant for twice its usual time to pass it on, plus a random
   // stagger so that, of several repeaters that heard it, usually only the first to time out floods it: the others then hear that flood.
   uint32_t wait = role == HOP_OVERHEARD ? hopWaitMillis(len) * 2 + _rng->nextInt(0, 800) : hopWaitMillis(len);
-  _hop_retry.track(hash, count - 1, raw, len, priority, _ms->getMillis() + delay_millis + wait, role);
+  // a resend keeps the coding rate the first send used (a relay of a received packet goes at the rate it arrived at, when that is on)
+  uint8_t cr = pkt->tx_cr ? pkt->tx_cr : (getForwardRxCodingRate() ? pkt->rx_cr : 0);
+  _hop_retry.track(hash, count - 1, raw, len, priority, _ms->getMillis() + delay_millis + wait, role, cr);
 }
 
 void Mesh::serviceHopRetries() {
@@ -50,6 +52,7 @@ void Mesh::serviceHopRetries() {
     if (p->readFrom(e->raw, e->raw_len) && _hop_rescue && !_tables->wasSeen(p) && allowPacketForward(p)
         && makeFloodFallback(p, self_id.pub_key)) {   // wasSeen: another repeater may have flooded it already
       _tables->markSeen(p);
+      p->tx_cr = e->cr;
       sendPacket(p, 1, _rng->nextInt(0, 400));
       n_hop_rescues++;
     } else {
@@ -68,6 +71,7 @@ void Mesh::serviceHopRetries() {
       if (p == NULL) return;
       if (p->readFrom(e->raw, e->raw_len) && allowPacketForward(p) && makeFloodFallback(p, self_id.pub_key)) {
         _tables->markSeen(p);
+        p->tx_cr = e->cr;
         sendPacket(p, 1, _rng->nextInt(0, 400));
         n_hop_fallbacks++;
       } else {
@@ -91,6 +95,7 @@ void Mesh::serviceHopRetries() {
     return;
   }
   uint32_t jitter = _rng->nextInt(0, 400);
+  p->tx_cr = e->cr;
   sendPacket(p, e->priority, jitter);
   _hop_retry.retried(slot, now + jitter + hopWaitMillis(e->raw_len));
   n_hop_retries++;

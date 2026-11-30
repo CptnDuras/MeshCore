@@ -142,6 +142,7 @@ int RadioLibWrapper::recvRaw(uint8_t* bytes, int sz) {
       } else {
       //  Serial.print("  readData() -> "); Serial.println(len);
         n_recv++;
+        _rx_cr = _track_rx_cr ? readRxCodingRate() : 0;   // before the receiver is restarted, which clears the header it just read
       }
     }
     #if defined(USE_LR2021)
@@ -163,10 +164,18 @@ int RadioLibWrapper::recvRaw(uint8_t* bytes, int sz) {
 }
 
 uint32_t RadioLibWrapper::getEstAirtimeFor(int len_bytes) {
-  return _radio->getTimeOnAir(len_bytes) / 1000;
+  uint32_t at = _radio->getTimeOnAir(len_bytes) / 1000;
+  return mesh::scaleAirtimeForCodingRate(at, _cr_cfg, _tx_cr_req);   // unchanged unless a rate other than the configured one was asked for
 }
 
 bool RadioLibWrapper::startSendRaw(const uint8_t* bytes, int len) {
+  // Another coding rate for this packet only: set it now (the radio is idle between packets), and onSendFinished() puts the
+  // configured rate back. With no rate asked for, want is the configured rate, the modem is already at it, and the chip is not touched.
+  uint8_t want = mesh::codingRateToSend(_cr_cfg, _tx_cr_req);
+  if (want != 0 && want != _cr_now) {
+    idle();
+    _cr_now = applyCodingRate(want) ? want : 0;   // 0 = unknown: the next send tries again
+  }
   _board->onBeforeTransmit();
   int err = _radio->startTransmit((uint8_t *) bytes, len);
   if (err == RADIOLIB_ERR_NONE) {
@@ -192,6 +201,10 @@ void RadioLibWrapper::onSendFinished() {
   _radio->finishTransmit();
   _board->onAfterTransmit();
   state = STATE_IDLE;
+  if (_cr_cfg != 0 && _cr_now != _cr_cfg) {   // this packet went at another rate: back to the configured one before receiving again
+    _cr_now = applyCodingRate(_cr_cfg) ? _cr_cfg : 0;
+  }
+  _tx_cr_req = 0;
 }
 
 int16_t RadioLibWrapper::performChannelScan() {

@@ -9,6 +9,8 @@ Packet::Packet() {
   path_len = 0;
   payload_len = 0;
   _dups = 0;
+  rx_cr = 0;
+  tx_cr = 0;
 }
 
 bool Packet::isValidPathLen(uint8_t path_len) {

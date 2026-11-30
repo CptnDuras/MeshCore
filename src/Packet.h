@@ -51,6 +51,8 @@ public:
   uint8_t payload[MAX_PACKET_PAYLOAD];
   int8_t _snr;
   uint8_t _dups;   // not sent: copies of this flood heard while its relay waits in the queue (see Mesh::cancelQueuedFlood)
+  uint8_t rx_cr;   // not sent: the coding rate (the x of 4/x, 5 to 8) this packet arrived at; 0 = not known
+  uint8_t tx_cr;   // not sent: the coding rate to send it at; 0 = the radio's own setting (a packet is always sent as before unless this is set)
 
   /**
    * \brief calculate the hash of payload + type

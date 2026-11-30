@@ -17,6 +17,7 @@ public:
     ((CustomSX1262 *)_radio)->setSpreadingFactor(sf);
     ((CustomSX1262 *)_radio)->setBandwidth(bw);
     ((CustomSX1262 *)_radio)->setCodingRate(cr);
+    noteConfiguredCodingRate(cr);
     updatePreamble(sf);
     PacketMillis pm = calcMaxPacketMillis(sf, bw, cr, preambleLengthForSF(sf));
     ((CustomSX1262 *)_radio)->setPreambleMillis(pm.preambleMillis);
@@ -28,7 +29,14 @@ public:
     ((CustomSX1262 *)_radio)->getLoRaRxHeaderInfo(NULL, &crc);
     return crc;
   }
-  bool isReceivingPacket() override { 
+  uint8_t readRxCodingRate() override {
+    uint8_t raw = 0;
+    return ((CustomSX1262 *)_radio)->getLoRaRxHeaderInfo(&raw, NULL) == RADIOLIB_ERR_NONE ? codingRateFromHeader(raw) : 0;
+  }
+  bool applyCodingRate(uint8_t cr) override {
+    return ((CustomSX1262 *)_radio)->setCodingRate(cr) == RADIOLIB_ERR_NONE;
+  }
+  bool isReceivingPacket() override {
     return ((CustomSX1262 *)_radio)->isReceiving();
   }
   float getCurrentRSSI() override {

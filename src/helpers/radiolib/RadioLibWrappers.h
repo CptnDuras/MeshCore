@@ -2,6 +2,7 @@
 
 #include <Mesh.h>
 #include <RadioLib.h>
+#include <helpers/CodingRate.h>
 
 #ifdef USE_CC310_HW_CRYPTO
 #include <Adafruit_nRFCrypto.h>
@@ -21,6 +22,10 @@ protected:
   uint16_t _num_floor_samples;
   int32_t _floor_sample_sum;
   uint8_t _preamble_sf;
+  // Coding rate handling (the x of 4/x, 5 to 8; 0 = unknown). A receiver takes the rate from each packet's header, so a
+  // transmitter may use any rate. _cr_cfg is what setParams() was given, _cr_now what the modem is set to at the moment.
+  uint8_t _cr_cfg, _cr_now, _tx_cr_req, _rx_cr;
+  bool _track_rx_cr;
 
   void idle();
   void startRecv();
@@ -28,12 +33,25 @@ protected:
   virtual bool isReceivingPacket() =0;
   virtual bool lastRxHadCRC() { return true; }
   virtual void doResetAGC();
+  // The chip's part of the coding rate handling: the rate of the packet just read (5 to 8, 0 if it cannot say), and setting the
+  // modem's rate (only called with the radio idle). A radio that does not override these simply never changes its rate.
+  virtual uint8_t readRxCodingRate() { return 0; }
+  virtual bool applyCodingRate(uint8_t cr) { return false; }
+  // for the wrappers' setParams(): the rate the radio was configured with
+  void noteConfiguredCodingRate(uint8_t cr) { _cr_cfg = _cr_now = cr; }
+  static uint8_t codingRateFromHeader(uint8_t raw) { return mesh::codingRateFromHeader(raw); }
 
 public:
   RadioLibWrapper(PhysicalLayer& radio, mesh::MainBoard& board)
     : _radio(&radio), _board(&board), _preamble_sf(0) {
     n_recv = n_sent = n_recv_errors = 0;
+    _cr_cfg = _cr_now = _tx_cr_req = _rx_cr = 0;
+    _track_rx_cr = false;
   }
+
+  uint8_t getLastRxCodingRate() const override { return _rx_cr; }
+  void trackRxCodingRate(bool on) override { _track_rx_cr = on; }
+  void setTxCodingRate(uint8_t cr) override { _tx_cr_req = mesh::isValidCodingRate(cr) ? cr : 0; }
 
   void begin() override;
   virtual void powerOff() { _radio->sleep(); }
