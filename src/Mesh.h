@@ -54,6 +54,7 @@ class Mesh : public Dispatcher {
   uint8_t _flood_cancel_k;   // drop our queued relay of a flood once this many other copies of it have been heard (0 = off, as stock; FLOOD_CANCEL_AUTO = by neighbour count)
   uint32_t n_flood_cancels;
   ChannelLoad _load;            // share of the last minute spent receiving: what the busy gates below look at
+  uint8_t _hop_wait_pct;        // percent scale on hopWaitMillis (100 = as designed)
   uint16_t _hop_busy_permille;  // no hop retry while the channel load is above this (0 = always retry)
   uint32_t n_hop_shed;
   HeardRepeaters _heard_repeaters;   // repeaters heard passing on a flood in the last day: what FLOOD_CANCEL_AUTO counts
@@ -246,10 +247,12 @@ protected:
     _flood_cancel_k = 0;
     n_flood_cancels = 0;
     _hop_busy_permille = 0;
+    _hop_wait_pct = 100;
     n_hop_shed = 0;
   }
 
   uint16_t getChannelLoad() const { return _load.permille(_ms->getMillis(), getReceiveAirTime()); }   // 0..1000
+  void setHopWaitPct(uint8_t pct) { _hop_wait_pct = pct ? pct : 100; }
   uint16_t getHopBusy() const { return _hop_busy_permille; }
   void setHopBusy(uint16_t permille) { _hop_busy_permille = permille; }
   uint32_t getNumHopShed() const { return n_hop_shed; }   // retries not sent because the channel was busy

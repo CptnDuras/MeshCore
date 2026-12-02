@@ -175,6 +175,11 @@ Saved with the other settings; they take effect at once.
   collisions reads lower than it is). Another copy on a crowded channel competes with everything else on it. 0 = always retry. Default 20.
   In simulation this left delivery unchanged on ordinary meshes and added 3 to 4 points in overload. `features` shows the load and how many
   retries were held back.
+- `get hop.wait` / `set hop.wait <50-250>`: percent scale on how long a hop retry waits to hear the next repeater pass a packet on
+  (100 = three packet airtimes plus 0.6 s). Raise it on slow radio profiles (SF10 and up, 62.5 kHz) so a retry does not fire before the
+  next hop could have answered. Default 100.
+- `get multi.acks` / `set multi.acks <0-3>`: extra numbered copies of each ack this repeater sends (0 = one ack, as stock). Costs a few
+  bytes of airtime per copy; helps when the ack, not the message, is what gets lost. Default 0.
 - `get advert.busy` / `set advert.busy <0-100>`: skip a periodic advert while the channel load (as above) is above this percent; the next one
   goes out at its normal time. Adverts are most of what a repeater hears. 0 = never skip. Default 15. In simulation delivery rose 0.1 to 0.8
   points on ordinary meshes and 22 points in overload. An advert sent with the `advert` command is never held back.

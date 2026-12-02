@@ -1222,6 +1222,7 @@ void MyMesh::applyFeatureConfig() {
   setFloodCancel(_prefs.flood_cancel);
   setForwardRxCodingRate(_prefs.fwd_cr != 0);
   setHopBusy((uint16_t)_prefs.hop_busy * 10);
+  setHopWaitPct(_prefs.hop_wait_pct);
   const mesh::RouteConfigValues& v = _prefs.route_cfg;
   bool same = routing && routing_applied.id_bytes == v.id_bytes && routing_applied.full_period_s == v.full_period_s &&
               routing_applied.life_s == v.life_s && routing_applied.refresh_pct == v.refresh_pct &&

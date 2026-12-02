@@ -16,7 +16,7 @@ void Mesh::loop() {
 // How long to wait for the next repeater to pass a packet on: its turn to hear us, our packet's airtime, and
 // its turn to send.
 uint32_t Mesh::hopWaitMillis(int len_bytes) const {
-  return _radio->getEstAirtimeFor(len_bytes) * 3 + 600;
+  return (_radio->getEstAirtimeFor(len_bytes) * 3 + 600) * _hop_wait_pct / 100;
 }
 
 // Remember a unicast packet we have just sent on, so we can send it again if the next repeater is not heard

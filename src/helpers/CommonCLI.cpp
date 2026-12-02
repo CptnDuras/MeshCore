@@ -86,6 +86,7 @@ void CommonCLI::loadPrefs(FILESYSTEM* fs) {
       _prefs->flood_cancel = constrain(_prefs->flood_cancel, 0, FLOOD_CANCEL_AUTO);
       _prefs->hop_busy = constrain(_prefs->hop_busy, 0, 100);
       _prefs->advert_busy = constrain(_prefs->advert_busy, 0, 100);
+      _prefs->hop_wait_pct = constrain(_prefs->hop_wait_pct, 50, 250);
       _prefs->fwd_cr = constrain(_prefs->fwd_cr, 0, 1);
       mesh::routeSanitize(_prefs->route_cfg);
       file.close();
@@ -1313,6 +1314,25 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
     } else {
       strcpy(reply, "Error, must be 0 (always retry) to 100 (percent)");
     }
+  } else if (memcmp(config, "hop.wait ", 9) == 0) {
+    int n = _atoi(&config[9]);
+    if (n >= 50 && n <= 250 && (config[9] >= '0' && config[9] <= '9')) {
+      _prefs->hop_wait_pct = (uint8_t)n;
+      savePrefs();
+      _callbacks->onFeatureConfigChanged();
+      strcpy(reply, "OK");
+    } else {
+      strcpy(reply, "Error, must be 50 to 250 (percent)");
+    }
+  } else if (memcmp(config, "multi.acks ", 11) == 0) {
+    int n = _atoi(&config[11]);
+    if (n >= 0 && n <= MAX_MULTI_ACKS && (config[11] >= '0' && config[11] <= '9')) {
+      _prefs->multi_acks = (uint8_t)n;
+      savePrefs();
+      strcpy(reply, "OK");
+    } else {
+      sprintf(reply, "Error, must be 0 (one ack) to %d (extra ack copies)", MAX_MULTI_ACKS);
+    }
   } else if (memcmp(config, "advert.busy ", 12) == 0) {
     int n = _atoi(&config[12]);
     if (n >= 0 && n <= 100 && (config[12] >= '0' && config[12] <= '9')) {
@@ -1535,6 +1555,10 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, char* command, char* rep
     else sprintf(reply, "> %d", _prefs->flood_cancel);
   } else if (strcmp(config, "hop.busy") == 0) {
     sprintf(reply, "> %d", _prefs->hop_busy);
+  } else if (strcmp(config, "hop.wait") == 0) {
+    sprintf(reply, "> %d", _prefs->hop_wait_pct);
+  } else if (strcmp(config, "multi.acks") == 0) {
+    sprintf(reply, "> %d", _prefs->multi_acks);
   } else if (strcmp(config, "advert.busy") == 0) {
     sprintf(reply, "> %d", _prefs->advert_busy);
   } else if (strcmp(config, "hop.rescue") == 0) {

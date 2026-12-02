@@ -83,7 +83,8 @@ public:
   uint8_t route_cache_en = 1;   // remember the paths adverts took (the `routes` command)
   uint8_t ping_en = 1;          // answer zero-hop pings from clients
   uint8_t hop_busy = 20;        // no hop retry while the channel load (percent of the last minute spent receiving decoded frames) is above this (0 = always retry)
-  uint8_t advert_busy = 15;     // skip a periodic advert while the channel load is above this percent (0 = never skip)
+  uint8_t hop_wait_pct = 100;   // scale the wait for the next repeater to pass a packet on, percent (100 = airtime x3 + 0.6 s; raise on slow links so a retry does not fire before the next hop could answer)
+  uint8_t advert_busy = 15;    // skip a periodic advert while the channel load is above this percent (0 = never skip)
   uint8_t flood_cancel = 9;    // drop a queued relay of a flood after hearing this many other copies of it (0 = off, as stock, 1-8 = that many, 9 = auto: by how many repeaters this one hears)
   uint8_t fwd_cr = 0;          // forward each packet at the coding rate it arrived at, not at this radio's own (0 = off, as stock; 1 = on). Needs an SX1262 or SX1276 radio, others ignore it
   mesh::RouteConfigValues route_cfg;   // route tables and adverts (off by default)
@@ -234,6 +235,7 @@ private:
       def("fcancel", _parent->flood_cancel);
       def("hopbusy", _parent->hop_busy);
       def("advbusy", _parent->advert_busy);
+      def("hopwait", _parent->hop_wait_pct);
       def("fwdcr", _parent->fwd_cr);
     }
   public:
