@@ -528,7 +528,15 @@ bool MyMesh::filterRecvFloodPacket(mesh::Packet* packet) {
 }
 
 bool MyMesh::allowPacketForward(const mesh::Packet* packet) {
-  return _prefs.isRepeatEn();
+  return _prefs.isRepeatEn() || _prefs.isRepeatMain();
+}
+
+// Repeating on the main frequency shares the channel with every other node, so it relays the careful way: a queued relay is dropped once
+// the neighbours have covered the flood (flood.k auto), and a hop retry waits while the channel is busy.
+void MyMesh::applyMainRepeat() {
+  bool on = _prefs.isRepeatMain();
+  setFloodCancel(on ? FLOOD_CANCEL_AUTO : 0);
+  setHopBusy(on ? 200 : 0);
 }
 
 void MyMesh::sendFloodScoped(const TransportKey& scope, mesh::Packet* pkt, uint32_t delay_millis) {
@@ -1040,6 +1048,8 @@ void MyMesh::begin() {
 
   // load persisted prefs
   _store->loadPrefs(_prefs);
+  _prefs.setRepeatMain(_prefs.isRepeatMain());   // any non-zero saved value reads as on
+  applyMainRepeat();
   sensors.node_lat = _prefs.node_lat;
   sensors.node_lon = _prefs.node_lon;
 
@@ -2402,6 +2412,22 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     return true;
   }
 
+  if (strcmp(command, "get repeat.main") == 0) {
+    strcpy(reply, _prefs.isRepeatMain() ? "> on" : "> off");
+    return true;
+  }
+  if (memcmp(command, "set repeat.main ", 16) == 0) {
+    const char* v = &command[16];
+    if (strcmp(v, "on") == 0 || strcmp(v, "off") == 0) {
+      _prefs.setRepeatMain(v[1] == 'n');
+      applyMainRepeat();
+      savePrefs();
+      strcpy(reply, "OK");
+    } else {
+      strcpy(reply, "Error, must be: on or off");
+    }
+    return true;
+  }
   if (strcmp(command, "get tz.offset") == 0) {
     float q = _prefs.tz_offset * 4;
     sprintf(reply, (q == (int)q && ((int)q & 1)) ? "> %.2f" : "> %.1f", _prefs.tz_offset);

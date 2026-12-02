@@ -307,6 +307,17 @@ Radio parameters are common to all roles and handled by `CommonRadioPrefs`.
 
 ---
 
+#### [Advanced, xerokuhl fork] Repeat on the main frequency
+**Usage:**
+- `get repeat.main`
+- `set repeat.main on|off`
+
+**Default:** `off`
+
+**Note:** Stock client repeat only works on the separate off-grid frequencies. This makes the companion relay packets on whatever frequency it is tuned to, including the main one, and the app's repeat setting does not change it. Not for everyday use: a phone-linked node is usually a poor repeater (position, battery, sleeping radio), and every extra relay on the shared channel costs airtime. While it is on, the node also drops a queued relay once neighbours have covered the flood (as `flood.k auto` on a repeater) and holds hop retries while the channel is busy (as `hop.busy 20`). It is not simulated or tried on real radios yet.
+
+---
+
 ### BLE
 
 #### Change BLE PIN

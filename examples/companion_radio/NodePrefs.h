@@ -172,9 +172,11 @@ private:
   class RepeatPrefs : public ConfigSerializer {  // COPIED from CommonCLI (for now)
   public:
     uint8_t disable_fwd = 1;
+    uint8_t main_freq = 0;   // repeat on the main frequency (xerokuhl fork, off by default; the app's repeat flag never touches it)
   protected:
     void structure() override {
       def("disable", disable_fwd);
+      def("main", main_freq);
       //def("f_max", flood_max);
       //def("f_max_uns", flood_max_unscoped);
       //def("f_max_adv", flood_max_advert);
@@ -283,6 +285,8 @@ public:
   // new accessor methods
   bool isRepeatEn() const { return repeat.disable_fwd == 0; }
   void setRepeatEn(bool en) { repeat.disable_fwd = en ? 0 : 1; }
+  bool isRepeatMain() const { return repeat.main_freq != 0; }
+  void setRepeatMain(bool on) { repeat.main_freq = on ? 1 : 0; }
 
   CommonRadioPrefs* getRadioPrefs() { return &radio; }
   KeyValueStore* getCustom() { return &custom; }
