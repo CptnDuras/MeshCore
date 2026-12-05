@@ -41,6 +41,7 @@ public:
   uint8_t radio_fem_txgain = 0; // external LoRa FEM TX gain (low by default)
   uint8_t _client_repeat = 0;  // DEPRECATED -> use repeat.disable_fwd
   uint8_t path_hash_mode = 0;    // which path mode to use when sending
+  uint8_t ping_visible = 0;      // 1 = answer mesh pings (so other people can see this client); off by default
   uint8_t autoadd_max_hops = 0;  // 0 = no limit, 1 = direct (0 hops), N = up to N-1 hops (max 64)
   uint8_t cad_enabled = 0;
   uint8_t interference_threshold = 0;
@@ -55,6 +56,9 @@ public:
   char wifi_ssid[33] = {0};   // if empty, the compile-time WIFI_SSID is used
   char wifi_pwd[64] = {0};
   uint8_t wifi_enabled = 1; // enabled by default to allow wifi only builds to work. wifi won't be started if ssid is empty
+  char web_pwd[33] = {0};   // web UI password (WITH_WEBUI builds); empty = web UI off. Stored in the keyed wifi section, so the legacy binary layout is untouched
+  uint8_t wifi_ap = 0;      // WITH_WEBUI builds: 1 = do not join a network, be an access point (MeshNode-XXXX) the web page is reached through
+  char ap_pwd[33] = {0};    // key of that access point (8 to 32 characters); empty = the built-in default
   // use ssid from prefs, or fallback to ssid from build flags
   const char* getWifiSSID() const { return wifi_ssid[0] ? wifi_ssid : WIFI_SSID; }
 #endif
@@ -154,6 +158,7 @@ private:
     NodePrefs* _parent;
   protected:
     void structure() override {
+      def("ping_vis", _parent->ping_visible);
       def("auto_max", _parent->autoadd_max_hops);  // 0 = no limit, 1 = direct (0 hops), N = up to N-1 hops (max 64)
       def("defs_nm", _parent->default_scope_name, sizeof(_parent->default_scope_name));
       def("defs_key", (void *) _parent->default_scope_key, sizeof(_parent->default_scope_key));
@@ -182,6 +187,9 @@ private:
       def("ssid", _parent->wifi_ssid, sizeof(_parent->wifi_ssid));
       def("pwd", _parent->wifi_pwd, sizeof(_parent->wifi_pwd));
       def("enabled", _parent->wifi_enabled);
+      def("webpwd", _parent->web_pwd, sizeof(_parent->web_pwd));
+      def("ap", _parent->wifi_ap);
+      def("appwd", _parent->ap_pwd, sizeof(_parent->ap_pwd));
     }
   public:
     WiFiPrefs(NodePrefs* parent) : _parent(parent) { }

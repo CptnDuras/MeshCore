@@ -3,6 +3,9 @@
 #include <Arduino.h> // needed for PlatformIO
 #ifdef ENABLE_WIFI_INTERFACE
 #include <WiFi.h>
+#ifdef WITH_WEBUI
+#include <helpers/wifi/WebUiInterface.h>   // WEBUI_PORT
+#endif
 #endif
 #include <Mesh.h>
 
@@ -66,6 +69,8 @@
 #define CMD_GET_DEFAULT_FLOOD_SCOPE   64
 #define CMD_SEND_RAW_PACKET           65
 #define CMD_RUN_CLI_COMMAND           66  // v14+
+#define CMD_GET_HISTORY               67  // WITH_WEBUI: [first u16] -> RESP_CODE_HISTORY
+#define CMD_CLEAR_HISTORY             68  // WITH_WEBUI
 
 // Stats sub-types for CMD_GET_STATS
 #define STATS_TYPE_CORE               0
@@ -102,6 +107,7 @@
 #define RESP_CODE_CHANNEL_DATA_RECV   27
 #define RESP_CODE_DEFAULT_FLOOD_SCOPE 28
 #define RESP_CODE_CLI_REPLY           29  // v14+, a reply to CMD_RUN_CLI_COMMAND
+#define RESP_CODE_HISTORY             30  // WITH_WEBUI: [total u16][first u16][count u8] then count x [len u8][record]
 
 #define MAX_CHANNEL_DATA_LENGTH       (MAX_FRAME_SIZE - 9)
 
@@ -465,6 +471,9 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
   memcpy(&out_frame[i], text, tlen);
   i += tlen;
   addToOfflineQueue(out_frame, i);
+#ifdef WITH_WEBUI
+  if (txt_type == TXT_TYPE_PLAIN) msg_log.append(MessageLog::FROM_CONTACT, sender_timestamp, (int8_t)(pkt->getSNR() * 4), path_len, txt_type, from.id.pub_key, text);
+#endif
 
   if (_serial->isConnected()) {
     uint8_t frame[1];
@@ -581,6 +590,12 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
   memcpy(&out_frame[i], text, tlen);
   i += tlen;
   addToOfflineQueue(out_frame, i);
+#ifdef WITH_WEBUI
+  {
+    uint8_t target[6] = {channel_idx, 0, 0, 0, 0, 0};
+    msg_log.append(MessageLog::FROM_CHANNEL, timestamp, (int8_t)(pkt->getSNR() * 4), path_len, TXT_TYPE_PLAIN, target, text);
+  }
+#endif
 
   if (_serial->isConnected()) {
     uint8_t frame[1];
@@ -829,6 +844,17 @@ void MyMesh::onControlDataRecv(mesh::Packet *packet) {
   if (_listener) _listener->onControlDataRecv(packet);
 }
 
+// Someone pinged the mesh. A client answers only if its owner switched that on: being listed is a choice.
+void MyMesh::onPingRecv(mesh::Packet *packet, const mesh::PingRequest &req) {
+  if (!_prefs.ping_visible) return;
+  answerPing(packet, req, ADV_TYPE_CHAT, _prefs.node_name, FIRMWARE_VER_CODE, ping_limiter);
+}
+
+// An answer to a ping we sent: hand it to the app in the same frame format as other control data.
+void MyMesh::onPingRespRecv(mesh::Packet *packet, const mesh::PingResponse &resp) {
+  onControlDataRecv(packet);
+}
+
 void MyMesh::onRawDataRecv(mesh::Packet *packet) {
   if (packet->payload_len + 4 > sizeof(out_frame)) {
     MESH_DEBUG_PRINTLN("onRawDataRecv(), payload_len too long: %d", packet->payload_len);
@@ -1001,6 +1027,9 @@ void MyMesh::begin() {
   bootstrapRTCfromContacts();
   addChannel("Public", PUBLIC_GROUP_PSK); // pre-configure public channel
   _store->loadChannels(this);
+#ifdef WITH_WEBUI
+  msg_log.begin(_store->getPrimaryFS());
+#endif
 
   radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
   radio_driver.setTxPower(_prefs.tx_power_dbm);
@@ -1072,6 +1101,7 @@ void MyMesh::handleCmdFrame(size_t len) {
     i += 20;
     out_frame[i++] = _prefs.isRepeatEn() ? 1 : 0;   // v9+
     out_frame[i++] = _prefs.path_hash_mode;  // v10+
+    out_frame[i++] = _prefs.ping_visible;    // present only on firmware that supports PING: answers pings when 1
     _serial->writeFrame(out_frame, i);
   } else if (cmd_frame[0] == CMD_APP_START &&
              len >= 8) { // sent when app establishes connection, respond with node ID
@@ -1152,6 +1182,11 @@ void MyMesh::handleCmdFrame(size_t len) {
         expected_ack = 0; // no Ack expected
       } else {
         result = sendMessage(*recipient, msg_timestamp, attempt, text, expected_ack, est_timeout);
+#ifdef WITH_WEBUI
+        if (result != MSG_SEND_FAILED && attempt == 0 && txt_type == TXT_TYPE_PLAIN) {   // retries repeat the same message
+          msg_log.append(MessageLog::TO_CONTACT, msg_timestamp, 0, 0, txt_type, pub_key_prefix, text);
+        }
+#endif
       }
       // TODO: add expected ACK to table
       if (result == MSG_SEND_FAILED) {
@@ -1190,6 +1225,15 @@ void MyMesh::handleCmdFrame(size_t len) {
       ChannelDetails channel;
       bool success = getChannel(channel_idx, channel);
       if (success && sendGroupMessage(msg_timestamp, channel.channel, _prefs.node_name, text, len - i)) {
+#ifdef WITH_WEBUI
+        {
+          char sent[MessageLog::MAX_TEXT + 1];   // the frame's text is not terminated
+          int slen = len - i < MessageLog::MAX_TEXT ? len - i : MessageLog::MAX_TEXT;
+          memcpy(sent, text, slen); sent[slen] = 0;
+          uint8_t target[6] = {channel_idx, 0, 0, 0, 0, 0};
+          msg_log.append(MessageLog::TO_CHANNEL, msg_timestamp, 0, 0, TXT_TYPE_PLAIN, target, sent);
+        }
+#endif
         writeOKFrame();
       } else {
         writeErrFrame(ERR_CODE_NOT_FOUND); // bad channel_idx
@@ -1288,7 +1332,8 @@ void MyMesh::handleCmdFrame(size_t len) {
     uint32_t secs;
     memcpy(&secs, &cmd_frame[1], 4);
     uint32_t curr = getRTCClock()->getCurrentTime();
-    if (secs >= curr) {
+    // never backwards, except to correct a clock that is more than a year ahead (a wrongly set RTC, e.g. year 2072)
+    if (secs >= curr || curr - secs > 365UL * 24 * 3600) {
       getRTCClock()->setCurrentTime(secs);
       writeOKFrame();
     } else {
@@ -1496,6 +1541,9 @@ void MyMesh::handleCmdFrame(size_t len) {
         _prefs.advert_loc_policy = cmd_frame[3];
         if (len >= 5) {
           _prefs.multi_acks = cmd_frame[4];
+          if (len >= 6) {
+            _prefs.ping_visible = cmd_frame[5] ? 1 : 0;   // show up when the mesh is pinged
+          }
         }
       }
     }
@@ -1962,6 +2010,21 @@ void MyMesh::handleCmdFrame(size_t len) {
     } else {
       writeErrFrame(ERR_CODE_ILLEGAL_ARG); // invalid stats sub-type
     }
+#ifdef WITH_WEBUI
+  } else if (cmd_frame[0] == CMD_GET_HISTORY && len >= 3) {   // [67][first u16]
+    uint16_t first = cmd_frame[1] | (cmd_frame[2] << 8);
+    uint16_t total = msg_log.total();
+    int count = 0;
+    int used = msg_log.read(first, &out_frame[6], MAX_FRAME_SIZE - 6, count);
+    out_frame[0] = RESP_CODE_HISTORY;
+    out_frame[1] = total & 0xFF; out_frame[2] = total >> 8;
+    out_frame[3] = first & 0xFF; out_frame[4] = first >> 8;
+    out_frame[5] = count;
+    _serial->writeFrame(out_frame, 6 + used);
+  } else if (cmd_frame[0] == CMD_CLEAR_HISTORY) {
+    msg_log.clear();
+    writeOKFrame();
+#endif
   } else if (cmd_frame[0] == CMD_FACTORY_RESET && memcmp(&cmd_frame[1], "reset", 5) == 0) {
     if (_serial) {
       MESH_DEBUG_PRINTLN("Factory reset: disabling serial interface to prevent reconnects (BLE/WiFi)");
@@ -2107,6 +2170,27 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     return true;
   }
 
+  if (strcmp(command, "clock") == 0) {
+    DateTime dt = DateTime(getRTCClock()->getCurrentTime());
+    sprintf(reply, "%02d:%02d - %d/%d/%d UTC", dt.hour(), dt.minute(), dt.day(), dt.month(), dt.year());
+    return true;
+  }
+  if (memcmp(command, "time ", 5) == 0) {   // set the clock to epoch seconds; unlike the app command this may go back, for a clock set far too late
+    if (sender_timestamp != 0) {   // only from the local console, never from a remote contact
+      strcpy(reply, "(ERR: console only)");
+      return true;
+    }
+    uint32_t secs = (uint32_t)strtoul(&command[5], NULL, 10);
+    if (secs < 1700000000UL) {
+      strcpy(reply, "(ERR: expected epoch seconds)");
+      return true;
+    }
+    getRTCClock()->setCurrentTime(secs);
+    DateTime dt = DateTime(getRTCClock()->getCurrentTime());
+    sprintf(reply, "OK - clock set: %02d:%02d - %d/%d/%d UTC", dt.hour(), dt.minute(), dt.day(), dt.month(), dt.year());
+    return true;
+  }
+
   if (memcmp(command, "set name ", 9) == 0) {
     if (AdvertDataParser::isValidName(&command[9])) {
       StrHelper::strncpy(_prefs.node_name, &command[9], sizeof(_prefs.node_name));
@@ -2179,6 +2263,67 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     }
     return true;
   }
+#ifdef WITH_WEBUI
+  if (memcmp(command, "set web.pwd ", 12) == 0) {
+    const char* pw = &command[12];
+    if (strlen(pw) < 8 || strlen(pw) >= sizeof(_prefs.web_pwd)) {
+      strcpy(reply, "Error, password must be 8 to 32 characters");
+    } else {
+      StrHelper::strncpy(_prefs.web_pwd, pw, sizeof(_prefs.web_pwd));
+      savePrefs();
+      strcpy(reply, "> web.pwd set, user is admin (reboot to apply)");
+    }
+    return true;
+  }
+  if (strcmp(command, "set web.off") == 0) {
+    _prefs.web_pwd[0] = 0;
+    savePrefs();
+    strcpy(reply, "> web UI off (reboot to apply)");
+    return true;
+  }
+#ifdef WEBUI_AP_MODE
+  if (memcmp(command, "set wifi.ap ", 12) == 0) {
+    _prefs.wifi_ap = atoi(&command[12]) ? 1 : 0;
+    savePrefs();
+    sprintf(reply, _prefs.wifi_ap ? "> access point mode on: the node is its own WiFi, MeshNode-XXXX (reboot to apply)"
+                                  : "> access point mode off: the node joins wifi.ssid (reboot to apply)");
+    return true;
+  }
+  if (strcmp(command, "get wifi.ap") == 0) {
+    sprintf(reply, "> %d", _prefs.wifi_ap);
+    return true;
+  }
+  if (memcmp(command, "set wifi.ap.pwd ", 16) == 0) {
+    const char* pw = &command[16];
+    if (strlen(pw) < 8 || strlen(pw) >= sizeof(_prefs.ap_pwd)) {
+      strcpy(reply, "Error, password must be 8 to 32 characters");
+    } else {
+      StrHelper::strncpy(_prefs.ap_pwd, pw, sizeof(_prefs.ap_pwd));
+      savePrefs();
+      strcpy(reply, "> access point password set (reboot to apply)");
+    }
+    return true;
+  }
+  if (strcmp(command, "get wifi.ap.pwd") == 0) {
+    sprintf(reply, "> %s", _prefs.ap_pwd[0] ? _prefs.ap_pwd : "(default)");
+    return true;
+  }
+#endif
+  if (strcmp(command, "get web.status") == 0) {
+    if (!_prefs.web_pwd[0]) {
+      strcpy(reply, "> off (set web.pwd to enable)");
+#ifdef WEBUI_AP_MODE
+    } else if (_prefs.wifi_ap) {
+      sprintf(reply, "> on, access point MeshNode-XXXX: join it and open http://%s:%d/ user admin", WiFi.softAPIP().toString().c_str(), WEBUI_PORT);
+#endif
+    } else if (WiFi.status() == WL_CONNECTED) {
+      sprintf(reply, "> on, http://%s:%d/ user admin", WiFi.localIP().toString().c_str(), WEBUI_PORT);
+    } else {
+      strcpy(reply, "> on, waiting for wifi");
+    }
+    return true;
+  }
+#endif
 #endif
 
   if (strcmp(command, "board") == 0) {
@@ -2419,9 +2564,10 @@ void MyMesh::loop() {
     checkCLIRescueCmd();
   } else {
     checkSerialInterface();
-#if defined(ENABLE_WIFI_INTERFACE) && defined(RP2040_PLATFORM) && !defined(ENABLE_USB_INTERFACE)
+#if defined(ENABLE_WIFI_INTERFACE) && (defined(RP2040_PLATFORM) || defined(WITH_WEBUI)) && !defined(ENABLE_USB_INTERFACE)
     // RP2040 WiFi builds are headless and have no way into the rescue CLI (that needs a
-    // display + long-press), so serve config commands on the otherwise unused USB serial
+    // display + long-press), so serve config commands on the otherwise unused USB serial.
+    // Web page builds do the same so the WiFi and web password can be set from a terminal.
     checkCLIRescueCmd();
 #endif
   }
