@@ -553,6 +553,9 @@ void Mesh::routeDirectRecvAcks(Packet* packet, uint32_t delay_millis) {
       a2->path_len = Packet::copyPath(a2->path, packet->path, packet->path_len);
       a2->header &= ~PH_ROUTE_MASK;
       a2->header |= ROUTE_TYPE_DIRECT;
+      // like any other relayed unicast: send it again if the next repeater is not heard passing it on. A lost ack makes the
+      // sender repeat a message that had already arrived.
+      if (_hop_retries_max) trackHopForward(a2, 0, delay_millis, HOP_RELAYED);
       sendPacket(a2, 0, delay_millis);
     }
   }
