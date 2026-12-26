@@ -139,7 +139,7 @@ was. `flooded` is how many relayed packets were flooded because the next repeate
 Saved with the other settings; they take effect at once.
 
 - `get hop.retries` / `set hop.retries <0-3>`: after sending a unicast packet to the next repeater, listen for it being passed on and
-  send it again up to this many times if it is not heard. 0 = off. Default 2.
+  send it again up to this many times if it is not heard. 0 = off. Default 3 (a repeater that already has saved settings keeps its own value).
 - `get hop.fallback` / `set hop.fallback <on|off>`: when the retries run out (the next repeater on the packet's path is gone, for
   example a repeater that died and was replaced, so its id is new), flood the packet from here instead of dropping it. It applies
   only to packets this repeater was passing on for someone else, never its own, and only to messages, requests, replies, acks and

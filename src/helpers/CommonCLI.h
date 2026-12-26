@@ -83,7 +83,7 @@ public:
   uint8_t cad_enabled = 0;      // hardware Channel Activity Detection before TX (boolean)
   uint8_t extra_sf[4];
   // Optional features: all compiled in, all switched here at runtime
-  uint8_t hop_retries = 2;      // times a unicast packet is sent again when the next repeater is not heard passing it on (0 = off, 0-3)
+  uint8_t hop_retries = 3;      // times a unicast packet is sent again when the next repeater is not heard passing it on (0 = off, 0-3)
   uint8_t hop_fallback = 0;     // flood a packet this repeater was relaying when the next repeater never answers (0 = drop it, as before)
   uint8_t hop_rescue = 0;       // also take over a unicast packet this repeater only overheard, when its next hop never passes it on (0 = off)
   uint8_t route_cache_en = 1;   // remember the paths adverts took (the `routes` command)

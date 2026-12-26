@@ -13,7 +13,7 @@
 // for that repeater passing it along; if it is not heard, send it again, up to this many times. This is the number a
 // node starts with; it can be changed while running (setHopRetries), and 0 turns the feature off.
 #ifndef MESH_HOP_RETRIES
-  #define MESH_HOP_RETRIES  2
+  #define MESH_HOP_RETRIES  3
 #endif
 #ifndef MESH_HOP_PENDING
   #define MESH_HOP_PENDING  4    // packets waited on at once
