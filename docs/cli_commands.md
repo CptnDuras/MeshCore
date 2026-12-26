@@ -180,7 +180,7 @@ Saved with the other settings; they take effect at once.
   (100 = three packet airtimes plus 0.6 s). Raise it on slow radio profiles (SF10 and up, 62.5 kHz) so a retry does not fire before the
   next hop could have answered. Default 100.
 - `get multi.acks` / `set multi.acks <0-3>`: extra numbered copies of each ack this repeater sends (0 = one ack, as stock). Costs a few
-  bytes of airtime per copy; helps when the ack, not the message, is what gets lost. Default 0.
+  bytes of airtime per copy; helps when the ack, not the message, is what gets lost. Default 1 on a new repeater, 0 elsewhere.
 - `get advert.busy` / `set advert.busy <0-100>`: skip a periodic advert while the channel load (as above) is above this percent; the next one
   goes out at its normal time. Adverts are most of what a repeater hears. 0 = never skip. Default 15. In simulation delivery rose 0.1 to 0.8
   points on ordinary meshes and 22 points in overload. An advert sent with the `advert` command is never held back.
@@ -829,7 +829,7 @@ Refer to the node's manual for the correct settings to use.
 - `state`: `0` (disable), or `1` to `3`: how many numbered extra copies of an ack are sent ahead of the plain one, 300 ms apart.
   Older firmware only allowed `1`. Each relaying repeater that has this set also adds that many copies at its own hop.
 
-**Default:** `0`
+**Default:** `1` on a new repeater, `0` elsewhere. A repeater with saved settings keeps its own value.
 
 ---
 

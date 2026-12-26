@@ -1116,6 +1116,7 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   _prefs.interference_threshold = 0; // disabled
   _prefs.cad_enabled = 0;            // hardware CAD before TX (off by default; 'set cad on')
   _prefs.loop_detect = LOOP_DETECT_MINIMAL;
+  _prefs.multi_acks = 1;             // one extra copy of each ack, for NEW installs: fewer messages that arrive but show as unsent
 
   // bridge defaults
   _prefs.bridge_enabled = 1;    // enabled
