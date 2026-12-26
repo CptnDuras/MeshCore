@@ -520,6 +520,7 @@ DispatcherAction Mesh::forwardMultipartDirect(Packet* pkt, uint32_t delay_millis
   if (type == PAYLOAD_TYPE_ACK && pkt->payload_len >= 5) {    // a multipart ACK
     Packet tmp;
     tmp.header = pkt->header;
+    tmp.rx_cr = pkt->rx_cr;
     tmp.path_len = Packet::copyPath(tmp.path, pkt->path, pkt->path_len);
     tmp.payload_len = pkt->payload_len - 1;
     memcpy(tmp.payload, &pkt->payload[1], tmp.payload_len);
@@ -542,6 +543,7 @@ void Mesh::routeDirectRecvAcks(Packet* packet, uint32_t delay_millis) {
         a1->path_len = Packet::copyPath(a1->path, packet->path, packet->path_len);
         a1->header &= ~PH_ROUTE_MASK;
         a1->header |= ROUTE_TYPE_DIRECT;
+        a1->tx_cr = getForwardRxCodingRate() ? packet->rx_cr : 0;   // a fresh packet, so the rate has to be carried over
         sendPacket(a1, 0, delay_millis);
         delay_millis += 300;
       }
@@ -553,6 +555,7 @@ void Mesh::routeDirectRecvAcks(Packet* packet, uint32_t delay_millis) {
       a2->path_len = Packet::copyPath(a2->path, packet->path, packet->path_len);
       a2->header &= ~PH_ROUTE_MASK;
       a2->header |= ROUTE_TYPE_DIRECT;
+      a2->tx_cr = getForwardRxCodingRate() ? packet->rx_cr : 0;   // before the hop retry below, which keeps it
       // like any other relayed unicast: send it again if the next repeater is not heard passing it on. A lost ack makes the
       // sender repeat a message that had already arrived.
       if (_hop_retries_max) trackHopForward(a2, 0, delay_millis, HOP_RELAYED);

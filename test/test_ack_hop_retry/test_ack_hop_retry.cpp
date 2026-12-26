@@ -24,10 +24,14 @@ struct FakeRadio : public Radio {
   }
   uint32_t getEstAirtimeFor(int) override { return 100; }
   float packetScore(float, int) override { return 1.0f; }
-  bool startSendRaw(const uint8_t* bytes, int len) override { sent.emplace_back(bytes, bytes + len); sending = true; return true; }
+  bool startSendRaw(const uint8_t* bytes, int len) override { sent.emplace_back(bytes, bytes + len); sent_cr.push_back(tx_cr); sending = true; return true; }
   bool isSendComplete() override { return sending; }
   void onSendFinished() override { sending = false; }
   bool isInRecvMode() const override { return true; }
+  uint8_t tx_cr = 0;
+  std::vector<uint8_t> sent_cr;    // the coding rate asked for, per transmission (0 = the radio's own)
+  uint8_t getLastRxCodingRate() const override { return 8; }      // everything here arrives at 4/8
+  void setTxCodingRate(uint8_t cr) override { tx_cr = cr; }
 };
 
 struct FakeClock : public MillisecondClock {
@@ -81,6 +85,9 @@ public:
   bool allowPacketForward(const Packet*) override { return true; }
   using Mesh::getNumHopAcks;
   using Mesh::setHopRetries;
+  using Mesh::setForwardRxCodingRate;
+  uint8_t extra_acks = 0;
+  uint8_t getExtraAckTransmitCount() const override { return extra_acks; }
 };
 
 const uint8_t SELF = 0x11, NEXT = 0x22, AFTER = 0x33;
@@ -146,6 +153,23 @@ TEST(AckHopRetry, OffWhenHopRetriesAreOff) {
   r.receive(directAck({SELF, NEXT, AFTER}));
   r.run(100);
   EXPECT_EQ(1u, r.radio.sent.size());
+}
+
+TEST(AckForwardCodingRate, EveryCopyAndRetryKeepsTheRateTheAckArrivedAt) {
+  Rig r;
+  r.rep.setForwardRxCodingRate(true);
+  r.rep.extra_acks = 1;
+  r.receive(directAck({SELF, NEXT, AFTER}));
+  r.run(100);
+  ASSERT_EQ(2u + MESH_HOP_RETRIES, r.radio.sent_cr.size());     // the extra copy, the ack, its retries
+  for (uint8_t cr : r.radio.sent_cr) EXPECT_EQ(8, cr);
+}
+
+TEST(AckForwardCodingRate, OffByDefault) {
+  Rig r;
+  r.receive(directAck({SELF, NEXT, AFTER}));
+  r.run(100);
+  for (uint8_t cr : r.radio.sent_cr) EXPECT_EQ(0, cr);
 }
 
 int main(int argc, char** argv) {
